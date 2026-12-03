@@ -39,6 +39,8 @@ end
 """
     CalFuncDict
 
+Deprecated: unused, will be removed in the next breaking release.
+
 Alias for `Dict{Int,PolCalFunc{2,Float64}}`: linear calibration functions
 ([`PolCalFunc`](@ref) with two coefficients) keyed by an integer identifier.
 """

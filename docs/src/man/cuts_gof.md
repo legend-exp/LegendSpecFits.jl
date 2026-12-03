@@ -70,7 +70,6 @@ The functions below compare a model with a histogram `h`. `f_fit(x, v)` is the m
   ```
   together with its mean and variance under the model. The mean and the variance are computed exactly from the Poisson distribution of each bin.
 * [`p_value_poissonll`](@ref) uses these moments for a test that is also valid for low counts: the p-value is the upper tail of a normal distribution at $z = (D - (\langle D\rangle - n_\mathrm{par}))/\sqrt{\mathrm{Var}(D)}$, with the number of fitted parameters $n_\mathrm{par}$ ([Kaastra 2017](https://doi.org/10.1051/0004-6361/201629319)). The degrees of freedom are the number of bins minus $n_\mathrm{par}$. The fits of [`fit_single_peak_th228`](@ref), [`fit_sipm_spectrum`](@ref) and related functions use this p-value for their `gof`.
-* [`p_value_MC`](@ref) estimates a p-value from Monte Carlo samples: it draws Poisson-distributed histograms from the best-fit model, refits each and compares the maximum likelihood values. It requires one fit per sample and is much slower than the other methods.
 * [`LegendSpecFits.get_residuals`](@ref) returns the residuals `model - data`, the normalized residuals `(model - data) / sqrt(model)`, a bin-wise p-value and the bin centers, for the bins with a positive model value. The normalized residuals are what the lower panel of the fit plots shows.
 
 The example computes both p-values for a Gaussian histogram:

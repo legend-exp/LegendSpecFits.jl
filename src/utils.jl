@@ -10,12 +10,15 @@ heaviside(x) = x < zero(x) ? zero(x) : one(x)
 """
     expand_vars(v::NamedTuple)::StructArray
 
+Deprecated: unused, will be removed in the next breaking release.
+
 Broadcasts all fields of `v` (scalars or arrays) to a common array size and
 returns them as a `StructArray`.
 
 Scalar fields are repeated lazily (without copying) along the common size.
 """
 function expand_vars(v::NamedTuple)
+    Base.depwarn("`expand_vars` is deprecated and will be removed in the next breaking release.", :expand_vars)
     sz = Base.Broadcast.broadcast_shape((1,), map(size, values(v))...)
     _expand(x::Real) = Fill(x, sz)
     _expand(x::AbstractArray) = broadcast((a,b) -> b, Fill(nothing, sz), x)
@@ -29,6 +32,8 @@ export expand_vars
     subhist(x::Array{<:Real})
     subhist(x::Array, r::Tuple{<:Real,<:Real})
 
+Deprecated: unused, will be removed in the next breaking release; for histograms use `RadiationSpectra.subhist`.
+
 Returns a histogram restricted to a range.
 
 * For a one-dimensional `Histogram` `h`, the result contains all bins from the
@@ -40,12 +45,14 @@ Returns a histogram restricted to a range.
   `r` is given, only values strictly between `r[1]` and `r[2]` are used.
 """
 function subhist(h::Histogram{<:Any, 1}, r::Tuple{<:Real,<:Real})
+    Base.depwarn("`subhist` is deprecated and will be removed in the next breaking release.", :subhist)
     first_bin, last_bin = (StatsBase.binindex(h, r[1]), StatsBase.binindex(h, r[2]))
     if first_bin < 1 first_bin = 1 end
     if (last_bin > length(h.weights)) last_bin = length(h.weights) end
     Histogram(h.edges[1][first_bin:last_bin+1], h.weights[first_bin:last_bin])
 end
 function subhist(x::Array{<:Real})
+    Base.depwarn("`subhist` is deprecated and will be removed in the next breaking release.", :subhist)
     bin_width = 2 * (quantile(x, 0.75) - quantile(x, 0.25)) / ∛(length(x))
     fit(Histogram, x, minimum(x):bin_width:maximum(x))
 end

@@ -540,6 +540,8 @@ export fit_binned_trunc_gauss
         left::Bool = false, uncertainty::Bool = true
     )
 
+Deprecated: unused, will be removed in the next breaking release.
+
 Fits one half of a Gaussian with amplitude `n` to the histogram `h_nocut` by
 maximizing the binned Poisson likelihood. Mean and standard deviation are fitted.
 
@@ -554,7 +556,8 @@ the cuts must agree.
 ## Returns
 A `NamedTuple` `(result, report)` with the same structure as [`fit_binned_trunc_gauss`](@ref).
 """
-function fit_binned_half_trunc_gauss(h_nocut::Histogram, cuts::NamedTuple{(:low, :high, :max), Tuple{<:T, <:T, <:T}}=(low = NaN, high = NaN, max = NaN); left::Bool=false, uncertainty::Bool=true) where T<:Unitful.RealOrRealQuantity    
+function fit_binned_half_trunc_gauss(h_nocut::Histogram, cuts::NamedTuple{(:low, :high, :max), Tuple{<:T, <:T, <:T}}=(low = NaN, high = NaN, max = NaN); left::Bool=false, uncertainty::Bool=true) where T<:Unitful.RealOrRealQuantity
+    Base.depwarn("`fit_binned_half_trunc_gauss` is deprecated and will be removed in the next breaking release.", :fit_binned_half_trunc_gauss)
     @assert unit(cuts.low) == unit(cuts.high) == unit(cuts.max) "Units of min_x, max_x and x must be the same"
     # get cut windows
     cut_low, cut_high, cut_max = ustrip(cuts.low), ustrip(cuts.high), ustrip(cuts.max)
