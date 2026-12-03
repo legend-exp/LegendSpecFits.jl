@@ -158,53 +158,6 @@ function likelihood_ratio(f_fit::Base.Callable, h::Histogram{<:Real,1})
     -2*(loglikelihood_ml - loglikelihood)
 end
 """
-    p_value_MC(
-        f_fit::Base.Callable, h::Histogram{<:Real,1}, ps::NamedTuple, v_ml::NamedTuple;
-        n_samples::Int64 = 1000
-    )
-
-Calculates a p-value with Monte Carlo sampling. This is computationally more
-expensive than [`p_value`](@ref) and [`p_value_poissonll`](@ref).
-
-`n_samples` histograms are drawn with Poisson-distributed bin counts around the
-best-fit model `f_fit(x, v_ml)`. Each sample is fitted with
-[`fit_single_peak_th228`](@ref), starting from the peak statistics `ps`, and the
-negative log-likelihood of the sample fit is calculated. The p-value is the
-fraction of samples whose negative log-likelihood is at most that of `h`.
-"""
-function p_value_MC(f_fit::Base.Callable, h::Histogram{<:Real,1}, ps::NamedTuple{(:peak_pos, :peak_fwhm, :peak_sigma, :peak_counts, :mean_background, :mean_background_step, :mean_background_std), NTuple{7, T}}, v_ml::NamedTuple, ; n_samples::Int64=1000) where T<:Real
-    counts, bin_widths, bin_centers = _prepare_data(h) # get data 
-    # get peakshape of best-fit and maximum likelihood value
-    model_func = Base.Fix2(f_fit, v_ml) # fix the fit parameters to ML best-estimate
-    model_counts = bin_widths .* map(energy -> model_func(energy), bin_centers) # evaluate model at bin center (= binned measured energies)
-    loglike_bf = -hist_loglike(model_func, h)
-
-    # draw sample for each bin
-    dists = Poisson.(model_counts) # create poisson distribution for each bin
-    counts_mc_vec = rand.(dists, n_samples) # randomized histogram counts
-    counts_mc = [[] for _ in 1:n_samples] #re-structure data_samples_vec to array of arrays, there is probably a better way to do this...
-    for i = 1:n_samples
-        counts_mc[i] = map(x -> x[i], counts_mc_vec)
-    end
-
-    # fit every sample histogram and calculate max. loglikelihood
-    loglike_bf_mc = NaN .* ones(n_samples)
-    h_mc = h # make copy of data histogram
-    for i = 1:n_samples
-        h_mc.weights = counts_mc[i] # overwrite counts with MC values
-        result_fit_mc, _ = fit_single_peak_th228(h_mc, ps; uncertainty=false) # fit MC histogram
-        fit_par_mc = mvalue(result_fit_mc[(:μ, :σ, :n, :step_amplitude, :skew_fraction, :skew_width, :background)])
-        model_func_sample = Base.Fix2(f_fit, fit_par_mc) # fix the fit parameters to ML best-estimate
-        loglike_bf_mc[i] = -hist_loglike(model_func_sample, h_mc) # loglikelihood for best-fit
-    end
-
-    # calculate p-value
-    pval = sum(loglike_bf_mc .<= loglike_bf) ./ n_samples # preliminary. could be improved e.g. with interpolation
-    return pval
-end
-export p_value_MC
-
-"""
     get_residuals(f_fit::Base.Callable, h::Histogram{<:Real,1}, v_ml::Union{NamedTuple, AbstractVector})
 
 Calculates bin-wise residuals and normalized residuals of the histogram `h`

@@ -21,6 +21,8 @@ f_lq_σ(x, v::NamedTuple) = f_lq_σ(x, [v.σ_scs_amplitude, v.σ_scs_decay, v.σ
         uncertainty::Bool = false
     ) where T<:Unitful.Energy{<:Real}
 
+Deprecated: unused, will be removed in the next breaking release.
+
 Fits the LQ distribution in each Compton band with [`fit_single_lq_compton`](@ref).
 
 The model is a Gaussian peak plus an exponentially modified Gaussian background
@@ -39,6 +41,7 @@ A tuple `(result, report)` of two `OrderedDict`s keyed by `compton_bands`, with 
 `result` and `report` `NamedTuple`s of [`fit_single_lq_compton`](@ref) as values.
 """
 function fit_lq_compton(peakhists::Vector{<:Histogram}, peakstats::StructArray, compton_bands::Array{T},; pars_lq::NamedTuple{(:μ, :μ_err, :σ, :σ_err)}=NamedTuple{(:μ, :μ_err, :σ, :σ_err)}(nothing, nothing, nothing, nothing), uncertainty::Bool=false) where T<:Unitful.Energy{<:Real}
+    Base.depwarn("`fit_lq_compton` is deprecated and will be removed in the next breaking release.", :fit_lq_compton)
     # create return and result dicts
     result = OrderedDict{T, NamedTuple}()
     report = OrderedDict{T, NamedTuple}()
