@@ -13,7 +13,7 @@ keys of `prior`). The optimizer works in the standard-normal space of
 parameters with a `ConstValueDist` prior are fixed.
 
 Each element of `starts` is `nothing` (the centre of the transformed prior) or a parameter
-`NamedTuple`; with several starts, the solution with the largest likelihood is kept. If the
+`NamedTuple`; with several starts, the converged solution with the largest finite likelihood is kept. If the
 optimizer does not converge and `fallback = (alg = ..., maxiters = ...)` is given, the
 optimization continues from its last point with that algorithm.
 
@@ -29,7 +29,9 @@ function fit_mle(f_loglike, prior::NamedTupleDist; starts = (nothing,), alg = LB
     f_trafo = BAT.DistributionTransform(Normal, prior)
     optf = OptimizationFunction((u, p) -> ((-) ∘ f_loglike ∘ inverse(f_trafo))(u), AutoForwardDiff())
     u_start(v) = isnothing(v) ? Vector(mean(f_trafo.target_dist)) : Vector(f_trafo(v))
-    res = argmin(r -> r.objective, [solve(OptimizationProblem(optf, u_start(v), ()), alg; maxiters) for v in starts])
+    # several starts: the converged solution with the largest finite likelihood
+    res = argmin(r -> (r.retcode != ReturnCode.Success || !isfinite(r.objective), isfinite(r.objective) ? r.objective : Inf),
+                 [solve(OptimizationProblem(optf, u_start(v), ()), alg; maxiters) for v in starts])
     if res.retcode != ReturnCode.Success && !isnothing(fallback)
         res = solve(OptimizationProblem(optf, res.u, ()), fallback.alg; maxiters = fallback.maxiters)
     end
