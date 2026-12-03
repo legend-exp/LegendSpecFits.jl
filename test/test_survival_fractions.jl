@@ -40,6 +40,11 @@ using Unitful
     @test histogram_report.after.survived.h.weights == survived_hist.weights
     @test histogram_report.after.cut.h.weights == cut_hist.weights
 
+    # the peak model without tails and step (issue #157)
+    Random.seed!(7)
+    minimal_result, _ = get_peak_survival_fraction(e, peak, window, selection; uncertainty=false, fit_func=:gamma_minimal)
+    @test isapprox(mvalue(minimal_result.sf), mvalue(generic_result.sf), rtol = 0.02)
+
     direct_result, direct_report = get_peak_survival_fraction(e, selection; uncertainty=false)
     @test propertynames(direct_result) == propertynames(histogram_result)
     @test sum(direct_report.before.h.weights) == length(e)
