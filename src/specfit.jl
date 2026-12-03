@@ -73,12 +73,12 @@ function fit_peaks_th228(peakhists::Array, peakstats::StructArray, th228_lines::
 
         # check covariance matrix for being semi positive definite (no negative uncertainties)
         if uncertainty
-            if iterative_fit && !isposdef(result_peak.covmat)
+            if iterative_fit && haskey(result_peak.gof, :covmat) && !isposdef(result_peak.gof.covmat)
                 @warn "Covariance matrix not positive definite for peak $peak - repeat fit without low energy tail"
-                pval_save = result_peak.pval
+                pval_save = result_peak.gof.pvalue
                 result_peak, report_peak = fit_single_peak_th228(h, ps, ; uncertainty=uncertainty, low_e_tail=false, fit_func = f, pseudo_prior = pseudo_prior)
-                @info "New covariance matrix is positive definite: $(isposdef(result_peak.covmat))"
-                @info "p-val with low-energy tail  p=$(round(pval_save,digits=5)) , without low-energy tail: p=$(round((result_peak.pval),digits=5))"
+                @info "New covariance matrix is positive definite: $(isposdef(result_peak.gof.covmat))"
+                @info "p-val with low-energy tail  p=$(round(pval_save,digits=5)) , without low-energy tail: p=$(round((result_peak.gof.pvalue),digits=5))"
                 end
         end
         # save results 

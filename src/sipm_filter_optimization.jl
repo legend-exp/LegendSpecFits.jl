@@ -53,7 +53,7 @@ function fit_sipm_wl(trig_max_grid::VectorOfVectors{<:Real}, e_grid_wl::StepRang
     gain_wl    = Vector{Measurement{Float64}}(undef, length(e_grid_wl))
     res_1pe_wl = Vector{Measurement{Float64}}(undef, length(e_grid_wl))
     pos_1pe_wl = Vector{Measurement{Float64}}(undef, length(e_grid_wl))
-    success    = falses(length(e_grid_wl))  
+    success    = fill(false, length(e_grid_wl))  # written from several threads, so no BitVector
     reports_simple     = Vector{NamedTuple}(undef, length(e_grid_wl))
     reports_fit        = Vector{NamedTuple}(undef, length(e_grid_wl))
 
