@@ -20,7 +20,7 @@ f(3.0)                    # => 7.0
 struct PolCalFunc{N,T<:Number} <:Function
     params::NTuple{N,T}
 
-    PolCalFunc(params::T...) where T = new{length(params),T}(params)
+    PolCalFunc(p0::T, params::T...) where T = new{length(params) + 1,T}((p0, params...))
 end
 
 
