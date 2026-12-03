@@ -90,7 +90,7 @@ The optimizers work on parameters that are transformed to an unbounded range wit
 
 ## For Developers
 
-New code in this package follows these rules, so that fits behave alike and the generic parts can move to [RadiationSpectra.jl](https://github.com/JuliaPhysics/RadiationSpectra.jl). Older code is brought in line step by step; the A/E, LQ and χ² fits do not use `fit_mle` yet.
+New code in this package follows these rules, so that fits behave alike and the generic parts can move to [RadiationSpectra.jl](https://github.com/JuliaPhysics/RadiationSpectra.jl). Older code is brought in line step by step; the combined A/E fit (`fit_aoe_compton_combined`) and the χ² fits (`chi2fit`) do not use `fit_mle` yet.
 
 * A likelihood fit runs through [`LegendSpecFits.fit_mle`](@ref), which optimizes in the transformed space of the prior, computes the Hessian and the covariance, and handles fixed parameters and several start points. Do not write another copy of transform, optimizer and Hessian. Binned fits take their goodness of fit and residuals from [`LegendSpecFits.binned_gof`](@ref).
 * The parameters of each gamma peak model are listed once, in `LegendSpecFits.gamma_model_pars`; the priors and the split into survived and cut histograms follow from that list. A new model is an entry there, its function in [`LegendSpecFits.get_th228_fit_functions`](@ref) and its components in `LegendSpecFits.peakshape_components`.
