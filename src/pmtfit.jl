@@ -142,7 +142,7 @@ function fit_pmt_spe(x::AbstractVector{<:Real}; hist_range = (0.0, 100.0), bin_w
         g = binned_gof(f_fit, h_fit, v_ml)
         gof = (converged = converged, pvalue = g.pvalue, chi2 = g.chi2, dof = g.dof, covmat = param_covariance, residuals = g.residuals,
                residuals_norm = g.residuals_norm, bin_centers = g.bin_centers)
-pars = NamedTuple{keys(v_ml)}(measurement.(values(v_ml), values(v_ml_err)))
+        pars = NamedTuple{keys(v_ml)}(measurement.(values(v_ml), values(v_ml_err)))
     else
         gof = (converged = converged,)
         pars = v_ml

@@ -110,7 +110,7 @@ function fit_unbinned_trunc_gauss(x::Vector{<:Real}, x_unit, cut_low::Real, cut_
     f_loglike = let lo = lo, hi = hi, x_fit = x_fit
         v -> loglikelihood(truncated(Normal(v[1], v[2]), lo, hi), x_fit)
     end
-    mle = fit_mle(f_loglike, pseudo_prior; uncertainty, covariance = :zeros_nonfinite)
+    mle = fit_mle(f_loglike, pseudo_prior; uncertainty, covariance = :zeros_nonfinite_inv_first)
     v_ml = mle.v_ml
     @debug "Best fit values" v_ml mle.v_ml_err
 
