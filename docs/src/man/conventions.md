@@ -90,13 +90,13 @@ The optimizers work on parameters that are transformed to an unbounded range wit
 
 ## For Developers
 
-Code in this package follows these rules, so that fits behave alike and the generic parts can move to [RadiationSpectra.jl](https://github.com/JuliaPhysics/RadiationSpectra.jl):
+New code in this package follows these rules, so that fits behave alike and the generic parts can move to [RadiationSpectra.jl](https://github.com/JuliaPhysics/RadiationSpectra.jl). Older code is brought in line step by step; the A/E, LQ and χ² fits do not use `fit_mle` yet.
 
-* Every likelihood fit runs through [`LegendSpecFits.fit_mle`](@ref), which optimizes in the transformed space of the prior, computes the Hessian and the covariance, and handles fixed parameters and several start points. Do not write another copy of transform, optimizer and Hessian. Binned fits take their goodness of fit and residuals from [`LegendSpecFits.binned_gof`](@ref).
-* The parameters of each gamma peak model are listed once, in `LegendSpecFits.gamma_model_pars`; the priors and the split into survived and cut histograms follow from that list. A new `fit_func` is an entry there and its function in [`LegendSpecFits.get_th228_fit_functions`](@ref), not another `fit_func == ...` branch.
-* A fit throws or reports `converged = false`; it does not catch its own errors. A loop over peaks or bands that skips a failed item warns with the name of the item and leaves it out of the result.
-* Energies are stripped of their units when a function starts and get them back in the result; the internal unit is keV.
+* A likelihood fit runs through [`LegendSpecFits.fit_mle`](@ref), which optimizes in the transformed space of the prior, computes the Hessian and the covariance, and handles fixed parameters and several start points. Do not write another copy of transform, optimizer and Hessian. Binned fits take their goodness of fit and residuals from [`LegendSpecFits.binned_gof`](@ref).
+* The parameters of each gamma peak model are listed once, in `LegendSpecFits.gamma_model_pars`; the priors and the split into survived and cut histograms follow from that list. A new model is an entry there, its function in [`LegendSpecFits.get_th228_fit_functions`](@ref) and its components in `LegendSpecFits.peakshape_components`.
+* A fit throws or reports `converged = false`. A loop over peaks or bands that skips a failed item warns with the name of the item and leaves it out of the result.
+* Quantities with units are stripped of them when a function starts and get them back in the result; energies use keV internally.
 * Threads run only over independent items (peaks, bands, scan points) and write to their own element of a preallocated `Vector`, never of a `BitVector`.
-* `fit_core.jl`, `gof.jl`, `likelihoods.jl`, `singlefit.jl` and the generic estimators in `peakstats.jl` contain nothing specific to LEGEND (no calibration lines, detector types or `fit_func` names).
+* `fit_core.jl`, `gof.jl`, `likelihoods.jl` and the truncated Gaussian fits in `singlefit.jl` contain nothing specific to LEGEND (no calibration lines, detector types or `fit_func` names).
 * The names and the order of the fields of results and reports are an interface: the data production stores results in parameter files, and LegendMakie selects the plot recipe by the fields of a report. They change only in a breaking release.
-* Tests use seeded synthetic data, one test file per topic.
+* New tests use seeded synthetic data, one test file per topic.
