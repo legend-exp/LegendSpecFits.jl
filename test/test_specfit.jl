@@ -8,10 +8,12 @@ using StatsBase
 using Interpolations
 using Unitful
 using LinearAlgebra: isposdef
+using Random
 include("test_utils.jl")
 
 @testset "specfit" begin
     # load data, simple calibration 
+    Random.seed!(1)
     energy_test, th228_lines = generate_mc_spectrum(200000)
     
     # simple calibration fit 
