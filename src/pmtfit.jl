@@ -123,46 +123,26 @@ function fit_pmt_spe(x::AbstractVector{<:Real}; hist_range = (0.0, 100.0), bin_w
                                   σ1 = truncated(Normal(σ1_seed, σ1_seed), σ1_lo, σ1_hi), τ = truncated(Normal(τ_init, τ_init), τ_lo, τ_hi),
                                   n_exp = weibull_from_mx(nexp_seed, 2 * nexp_seed), n_1 = weibull_from_mx(n1_seed, 2 * n1_seed),
                                   r2 = truncated(Normal(r2_init, 0.5), 0.0, 1.0))
-    f_trafo = BAT.DistributionTransform(Normal, pseudo_prior)
-    v_init = Vector(f_trafo(v_seed))
-
     f_loglike = let f_fit = f_fit, ll = HistLogLike(h_fit)
         v -> ll(x -> f_fit(x, v))
     end
 
-    # MLE
-    optf = OptimizationFunction((u, p) -> ((-) ∘ f_loglike ∘ inverse(f_trafo))(u), AutoForwardDiff())
-    res = solve(OptimizationProblem(optf, v_init, ()), LBFGSB(); maxiters = 3000)
     # A weakly constrained exponential (few entries below the 1 p.e. peak) leaves a flat
     # direction in which the line search of LBFGSB can stop early: continue from there with
     # a derivative-free method.
-    if res.retcode != ReturnCode.Success
-        res = solve(OptimizationProblem(optf, res.u, ()), NLopt.LN_BOBYQA(); maxiters = 5000)
-    end
-    converged = (res.retcode == ReturnCode.Success)
-    converged || @warn "fit_pmt_spe: fit did not converge (retcode $(res.retcode))"
-    v_ml = inverse(f_trafo)(res.u)
+    mle = fit_mle(f_loglike, pseudo_prior; starts = (v_seed,), fallback = (alg = NLopt.LN_BOBYQA(), maxiters = 5000),
+                  uncertainty, covariance = :nan_nonfinite_or_zero)
+    v_ml, converged = mle.v_ml, mle.converged
 
     if uncertainty
-        n_par = length(v_ml)
-        param_covariance = fill(NaN, n_par, n_par)
-        if converged
-            f_loglike_array(v) = -f_loglike(array_to_tuple(v, v_ml))
-            H = ForwardDiff.hessian(f_loglike_array, tuple_to_array(v_ml))
-            if all(isfinite, H) && !all(iszero, H)
-                param_covariance = inv(H)
-                isposdef(param_covariance) || (param_covariance = nearestSPD(param_covariance))
-            else
-                @warn "fit_pmt_spe: Hessian matrix is not finite, no uncertainties"
-            end
-        end
+        # no uncertainties if the fit did not converge, but a goodness of fit
+        param_covariance = something(mle.covmat, fill(NaN, length(v_ml), length(v_ml)))
         v_ml_err = array_to_tuple(sqrt.(abs.(diag(param_covariance))), v_ml)
 
-        pval, chi2, dof = p_value_poissonll(f_fit, h_fit, v_ml)
-        residuals, residuals_norm, _, bin_centers = get_residuals(f_fit, h_fit, v_ml)
-        gof = (converged = converged, pvalue = pval, chi2 = chi2, dof = dof, covmat = param_covariance, residuals = residuals,
-               residuals_norm = residuals_norm, bin_centers = bin_centers)
-        pars = NamedTuple{keys(v_ml)}(measurement.(values(v_ml), values(v_ml_err)))
+        g = binned_gof(f_fit, h_fit, v_ml)
+        gof = (converged = converged, pvalue = g.pvalue, chi2 = g.chi2, dof = g.dof, covmat = param_covariance, residuals = g.residuals,
+               residuals_norm = g.residuals_norm, bin_centers = g.bin_centers)
+pars = NamedTuple{keys(v_ml)}(measurement.(values(v_ml), values(v_ml_err)))
     else
         gof = (converged = converged,)
         pars = v_ml
