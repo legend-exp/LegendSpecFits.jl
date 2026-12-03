@@ -207,13 +207,6 @@ function fit_single_aoe_compton(h::Histogram, ps::NamedTuple; uncertainty::Bool=
     # create pseudo priors
     pseudo_prior = get_aoe_pseudo_prior(h, ps, fit_func; pseudo_prior = pseudo_prior, fixed_position = fixed_position)
         
-    # transform back to frequency space
-    f_trafo = BAT.DistributionTransform(Normal, pseudo_prior)
-
-    # start values for MLE
-    v_init = Vector(mean(f_trafo.target_dist))
-    @debug "Initial values: $(inverse(f_trafo)(v_init))"
-
     # get fit function with background center
     fit_function = get_aoe_fit_functions(; )[fit_func]
 
@@ -222,42 +215,12 @@ function fit_single_aoe_compton(h::Histogram, ps::NamedTuple; uncertainty::Bool=
         v -> ll(x -> x in interval ? f_fit(x, v) : 0)
     end
 
-    # MLE
-    optf = OptimizationFunction((u, p) -> ((-) ∘ f_loglike ∘ inverse(f_trafo))(u), AutoForwardDiff())
-    optpro = OptimizationProblem(optf, v_init, ())
-    res = solve(optpro, LBFGSB(), maxiters = 3000) #, maxtime=optim_time_limit)
+    mle = fit_mle(f_loglike, pseudo_prior; uncertainty, covariance = :zeros_nonfinite)
+    v_ml, converged = mle.v_ml, mle.converged
 
-    converged = (res.retcode == ReturnCode.Success)
-    if !converged @warn "Fit did not converge" end
-
-    # best fit results
-    v_ml = inverse(f_trafo)(res.u)
-        
-    if uncertainty && converged
-    
-        f_loglike_array(v) = - f_loglike(array_to_tuple(v, v_ml))
-        
-        # Calculate the Hessian matrix using ForwardDiff
-        H = ForwardDiff.hessian(f_loglike_array, tuple_to_array(v_ml))
-
-        param_covariance = nothing
-        if !all(isfinite.(H))
-            @warn "Hessian matrix is not finite"
-            param_covariance = zeros(length(v_ml), length(v_ml))
-        else
-            # Calculate the parameter covariance matrix
-            param_covariance = inv(H)
-        end
-        if ~isposdef(param_covariance)
-            param_covariance = nearestSPD(param_covariance)
-        end
-        # Extract the parameter uncertainties
-        v_ml_err = array_to_tuple(sqrt.(abs.(diag(param_covariance))), v_ml)
-
-        # get p-value 
-        pval, chi2, dof = p_value(fit_function, h, v_ml)
-        # calculate normalized residuals
-        residuals, residuals_norm, _, bin_centers = get_residuals(fit_function, h, v_ml)
+    if !isnothing(mle.covmat)
+        param_covariance, v_ml_err = mle.covmat, mle.v_ml_err
+        g = binned_gof(fit_function, h, v_ml; statistic = :pearson)
 
         # get fwhm of peak
         fwhm, fwhm_err = 
@@ -267,24 +230,18 @@ function fit_single_aoe_compton(h::Histogram, ps::NamedTuple; uncertainty::Bool=
                 get_peak_fwhm_aoe_compton(v_ml, v_ml_err, Base.Fix2(fit_function, v_ml))
             end
 
-        @debug "Best Fit values"
-        @debug "μ: $(v_ml.μ) ± $(v_ml_err.μ)"
-        @debug "σ: $(v_ml.σ) ± $(v_ml_err.σ)"
-        @debug "n: $(v_ml.n) ± $(v_ml_err.n)"
-        @debug "B: $(v_ml.B) ± $(v_ml_err.B)"
-        @debug "p: $pval , chi2 = $(chi2) with $(dof) dof"
-        @debug "FWHM: $(fwhm) ± $(fwhm_err)"
+        @debug "Best Fit values" v_ml v_ml_err g.pvalue fwhm fwhm_err
 
         result = merge(NamedTuple{keys(v_ml)}([measurement(v_ml[k], v_ml_err[k]) for k in keys(v_ml)]...),
-                (fwhm = measurement(fwhm, fwhm_err), fit_func = fit_func, 
-                    gof = (pvalue = pval, 
-                            chi2 = chi2, 
-                            dof = dof, 
-                            covmat = param_covariance, 
-                            mean_residuals = mean(residuals_norm),
-                            median_residuals = median(residuals_norm),
-                            std_residuals = std(residuals_norm),
-                            residuals_norm = residuals_norm,
+                (fwhm = measurement(fwhm, fwhm_err), fit_func = fit_func,
+                    gof = (pvalue = g.pvalue,
+                            chi2 = g.chi2,
+                            dof = g.dof,
+                            covmat = param_covariance,
+                            mean_residuals = mean(g.residuals_norm),
+                            median_residuals = median(g.residuals_norm),
+                            std_residuals = std(g.residuals_norm),
+                            residuals_norm = g.residuals_norm,
                             converged = converged),
                         )
                     )
@@ -293,17 +250,11 @@ function fit_single_aoe_compton(h::Histogram, ps::NamedTuple; uncertainty::Bool=
             h = h,
             f_fit = x -> Base.Fix2(fit_function, v_ml)(x),
             f_components = aoe_compton_peakshape_components(fit_func, v_ml),
-            gof = merge(result.gof, (residuals = residuals,))        )
+            gof = merge(result.gof, (residuals = g.residuals,))        )
     else
         # get fwhm of peak
         fwhm, fwhm_err = get_peak_fwhm_aoe_compton(v_ml, v_ml, Base.Fix2(fit_function, v_ml), false)
-
-        @debug "Best Fit values"
-        @debug "μ: $(v_ml.μ)"
-        @debug "σ: $(v_ml.σ)"
-        @debug "n: $(v_ml.n)"
-        @debug "B: $(v_ml.B)"
-        @debug "fwhm: $(fwhm)"
+        @debug "Best Fit values" v_ml fwhm
 
         result = merge(NamedTuple{keys(v_ml)}([measurement(v_ml[k], NaN) for k in keys(v_ml)]...),
                     (fwhm = measurement(fwhm, NaN), fit_func = fit_func, ), (gof = (converged = converged,),))
