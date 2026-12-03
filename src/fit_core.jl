@@ -22,8 +22,7 @@ With `uncertainty = true` and a converged fit, the covariance is the inverse Hes
 [`LegendSpecFits.mle_covariance`](@ref) for `covariance`.
 
 Returns a `NamedTuple` with the best-fit parameters `v_ml`, `converged`, the covariance matrix
-`covmat` and the uncertainties `v_ml_err` (both `nothing` without uncertainties) and the
-optimizer solution `res`.
+`covmat` and the uncertainties `v_ml_err` (both `nothing` without uncertainties).
 """
 function fit_mle(f_loglike, prior::NamedTupleDist; starts = (nothing,), alg = LBFGSB(), maxiters::Integer = 3000, fallback = nothing,
                  uncertainty::Bool = true, covariance::Symbol = :spd)
@@ -44,7 +43,7 @@ function fit_mle(f_loglike, prior::NamedTupleDist; starts = (nothing,), alg = LB
         covmat = mle_covariance(H, covariance)
         v_ml_err = array_to_tuple(sqrt.(abs.(diag(covmat))), v_ml)
     end
-    return (; v_ml, converged, covmat, v_ml_err, res)
+    return (; v_ml, converged, covmat, v_ml_err)
 end
 
 """
@@ -55,13 +54,16 @@ handle a singular or non-finite Hessian in different ways, which `covariance` se
 
 * `:spd`: `nearestSPD(inv(H))`.
 * `:zeros_nonfinite`: zeros if `H` is not finite, otherwise `inv(H)`; then `nearestSPD` if not positive definite.
+* `:zeros_nonfinite_inv_first`: as `:zeros_nonfinite`, but `inv(H)` is evaluated first, so a Hessian that `inv`
+  rejects throws (the unbinned truncated Gaussian fits).
 * `:zeros_nonfinite_or_zero`: as `:zeros_nonfinite`, zeros also if `H` is all zero.
 * `:nan_nonfinite_or_zero`: as `:zeros_nonfinite_or_zero`, but `NaN` instead of zeros.
 """
 function mle_covariance(H::AbstractMatrix, covariance::Symbol)
     covariance == :spd && return nearestSPD(inv(H))
-    covariance in (:zeros_nonfinite, :zeros_nonfinite_or_zero, :nan_nonfinite_or_zero) || throw(ArgumentError("Unknown covariance policy $covariance"))
-    Σ = if all(isfinite, H) && (covariance == :zeros_nonfinite || !all(iszero, H))
+    covariance in (:zeros_nonfinite, :zeros_nonfinite_inv_first, :zeros_nonfinite_or_zero, :nan_nonfinite_or_zero) || throw(ArgumentError("Unknown covariance policy $covariance"))
+    covariance == :zeros_nonfinite_inv_first && inv(H)
+    Σ = if all(isfinite, H) && (covariance in (:zeros_nonfinite, :zeros_nonfinite_inv_first) || !all(iszero, H))
         inv(H)
     else
         @warn "Hessian matrix is not finite"

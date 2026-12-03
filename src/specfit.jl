@@ -77,8 +77,8 @@ function fit_peaks_th228(peakhists::Array, peakstats::StructArray, th228_lines::
                 @warn "Covariance matrix not positive definite for peak $peak - repeat fit without low energy tail"
                 pval_save = result_peak.gof.pvalue
                 result_peak, report_peak = fit_single_peak_th228(h, ps, ; uncertainty=uncertainty, low_e_tail=false, fit_func = f, pseudo_prior = pseudo_prior)
-                @info "New covariance matrix is positive definite: $(isposdef(result_peak.gof.covmat))"
-                @info "p-val with low-energy tail  p=$(round(pval_save,digits=5)) , without low-energy tail: p=$(round((result_peak.gof.pvalue),digits=5))"
+                @info "New covariance matrix is positive definite: $(haskey(result_peak.gof, :covmat) && isposdef(result_peak.gof.covmat))"
+                @info "p-val with low-energy tail  p=$(round(pval_save,digits=5)) , without low-energy tail: p=$(round(get(result_peak.gof, :pvalue, NaN),digits=5))"
                 end
         end
         # save results 
@@ -351,7 +351,7 @@ function fit_subpeaks_th228(
     fit_function = get_th228_fit_functions(; background_center = background_center)[fit_func]
 
     # create loglikehood function: f_loglike(v) that can be evaluated for any set of v (fit parameter)
-    f_loglike = let f_fit=fit_function, h_cut=h_cut, h_survived=h_survived, get_v_ml=Base.Fix2(split_subpeaks, Val(gamma_model_pars_of(fit_func)))
+    f_loglike = let f_fit=fit_function, h_cut=h_cut, h_survived=h_survived, get_v_ml=Base.Fix2(get_subpeaks_v_ml, Val(gamma_model_pars_of(fit_func)))
         v -> begin
             v_survived, v_cut = get_v_ml(v)
             hist_loglike(Base.Fix2(f_fit, v_survived), h_survived) + hist_loglike(Base.Fix2(f_fit, v_cut), h_cut)
@@ -361,7 +361,7 @@ function fit_subpeaks_th228(
     mle = fit_mle(f_loglike, pseudo_prior; uncertainty)
     v_ml, converged = mle.v_ml, mle.converged
 
-    v_ml_survived, v_ml_cut = get_subpeaks_v_ml(v_ml, fit_func)
+    v_ml_survived, v_ml_cut = get_subpeaks_v_ml(v_ml, Val(gamma_model_pars_of(fit_func)))
 
     gof_survived = NamedTuple()
     gof_cut = NamedTuple()

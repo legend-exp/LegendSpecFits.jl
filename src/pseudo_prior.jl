@@ -147,16 +147,6 @@ function get_subpeaks_pseudo_prior(h_survived::Histogram, h_cut::Histogram, ps::
 end
 
 
-"""
-    get_subpeaks_v_ml(v::NamedTuple, fit_func::Symbol)
-
-Parameters of the survived and of the cut histogram from the parameters `v` of the fit of
-[`fit_subpeaks_th228`](@ref): the position `μ` is shared, the counts `n`, `background` and
-`step_amplitude` are split by the survival fractions `sf`, `bsf` and `sasf`, and every other
-parameter `p` of `fit_func` has its own values `p_survived` and `p_cut`.
-"""
-get_subpeaks_v_ml(v::NamedTuple, fit_func::Symbol) = split_subpeaks(v, Val(gamma_model_pars_of(fit_func)))
-
 # Expression of the parameter `p` of the survived (`part = :survived`) or the cut (`:cut`) histogram in `get_subpeaks_v_ml`.
 function subpeak_par_expr(p::Symbol, part::Symbol)
     fractions = (n = :sf, background = :bsf, step_amplitude = :sasf)
@@ -166,5 +156,12 @@ function subpeak_par_expr(p::Symbol, part::Symbol)
 end
 subpeak_part_expr(pars::Tuple, part::Symbol) = :(NamedTuple{$pars}(($(map(p -> subpeak_par_expr(p, part), pars)...),)))
 
-# The mapping of `get_subpeaks_v_ml` for the parameters `pars`, generated so that the likelihood stays type-stable.
-@generated split_subpeaks(v::NamedTuple, ::Val{pars}) where pars = :(($(subpeak_part_expr(pars, :survived)), $(subpeak_part_expr(pars, :cut))))
+"""
+    get_subpeaks_v_ml(v::NamedTuple, ::Val{pars})
+
+Parameters `pars` (e.g. `gamma_model_pars.gamma_def`) of the survived and of the cut histogram from the parameters `v` of
+the fit of [`fit_subpeaks_th228`](@ref): the position `μ` is shared, the counts `n`, `background` and `step_amplitude` are
+split by the survival fractions `sf`, `bsf` and `sasf`, and every other parameter `p` has its own values `p_survived` and
+`p_cut`. The function is generated from `pars`, so that the likelihood stays type-stable.
+"""
+@generated get_subpeaks_v_ml(v::NamedTuple, ::Val{pars}) where pars = :(($(subpeak_part_expr(pars, :survived)), $(subpeak_part_expr(pars, :cut))))
