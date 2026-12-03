@@ -26,7 +26,6 @@ using DensityInterface: densityof
 using FunctionChains: ffcomp
 using Distributions
 using FillArrays
-using Format
 using ForwardDiff
 using GaussianMixtures
 using IntervalSets
