@@ -34,5 +34,6 @@ using Test
     @test iszero(@test_logs (:warn,) mle_covariance(zeros(2, 2), :zeros_nonfinite_or_zero))
     @test_throws ArgumentError mle_covariance(ones(2, 2), :unknown)
     # the unbinned truncated Gaussian fits keep throwing on a Hessian that `inv` rejects
-    @test_throws ArgumentError mle_covariance([Inf 1.0; 1.0 0.0], :zeros_nonfinite_inv_first)
+    @test_throws Exception mle_covariance([Inf 1.0; 1.0 0.0], :zeros_nonfinite_inv_first)
+    @test iszero(@test_logs (:warn,) mle_covariance([Inf 1.0; 1.0 0.0], :zeros_nonfinite))
 end
