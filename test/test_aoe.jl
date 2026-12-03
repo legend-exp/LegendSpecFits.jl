@@ -30,6 +30,12 @@ include("test_utils.jl")
     result_fit_single, report_fit_single = LegendSpecFits.fit_aoe_corrections(compton_bands, μs, σs)
     result_fit_combined, report_fit_combined = LegendSpecFits.fit_aoe_compton_combined(compton_band_peakhists.peakhists, compton_band_peakhists.peakstats, compton_bands, result_fit_single, uncertainty=true)
 
+    # a band whose fit fails is left out with a warning
+    peakstats_failing = copy(compton_band_peakhists.peakstats)
+    peakstats_failing[1] = merge(peakstats_failing[1], (peak_sigma = NaN,))
+    result_failing, _ = @test_logs (:warn, r"Error fitting band") match_mode=:any LegendSpecFits.fit_aoe_compton(compton_band_peakhists.peakhists, peakstats_failing, compton_bands)
+    @test collect(keys(result_failing)) == compton_bands[2:end]
+
     # check that the measured results agree within 5% with the original values
     @testset "Individual A/E fits" begin
         @test isapprox(mvalue(result_fit_single.µ_compton.par[1]),      μA,             rtol = 0.1)

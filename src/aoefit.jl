@@ -136,6 +136,7 @@ The fits run in parallel on the available threads.
 ## Returns
 A tuple `(result, report)` of two `OrderedDict`s keyed by `compton_bands`, with the
 `result` and `report` `NamedTuple`s of [`fit_single_aoe_compton`](@ref) as values.
+A band whose fit throws is left out, with a warning.
 """
 function fit_aoe_compton(peakhists::Vector{<:Histogram}, peakstats::StructArray, compton_bands::Array{T},; uncertainty::Bool=false, fit_func::Symbol=:aoe_one_bck) where T<:Unitful.Energy{<:Real}    
     # create return and result dicts
@@ -161,9 +162,10 @@ function fit_aoe_compton(peakhists::Vector{<:Histogram}, peakstats::StructArray,
         v_report[i] = report_band
     end
 
-    # create return and result dicts
-    result = OrderedDict{T, NamedTuple}(compton_bands .=> v_result)
-    report = OrderedDict{T, NamedTuple}(compton_bands .=> v_report)
+    # create return and result dicts without the bands whose fit failed
+    fitted = isassigned.(Ref(v_result), eachindex(v_result))
+    result = OrderedDict{T, NamedTuple}(compton_bands[fitted] .=> v_result[fitted])
+    report = OrderedDict{T, NamedTuple}(compton_bands[fitted] .=> v_report[fitted])
 
     return result, report
 end
