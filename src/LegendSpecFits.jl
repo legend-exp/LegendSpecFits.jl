@@ -42,7 +42,6 @@ using Measurements: uncertainty
 using NativeMinuit: Minuit, migrad!
 using OrderedCollections
 using Optimization
-using OptimizationBBO
 using OptimizationLBFGSB: LBFGSB
 using OptimizationNLopt
 using OptimizationOptimJL

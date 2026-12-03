@@ -3,7 +3,7 @@
 import Test
 
 Test.@testset "Package LegendSpecFits" begin
-    #include("test_aqua.jl")
+    include("test_aqua.jl")
     include("test_fitting_api.jl")
     include("test_filter_optimization.jl")
     include("test_likelihoods.jl")
