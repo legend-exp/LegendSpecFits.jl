@@ -21,6 +21,8 @@ f_lq_σ(x, v::NamedTuple) = f_lq_σ(x, [v.σ_scs_amplitude, v.σ_scs_decay, v.σ
         uncertainty::Bool = false
     ) where T<:Unitful.Energy{<:Real}
 
+Deprecated: unused, will be removed in the next breaking release.
+
 Fits the LQ distribution in each Compton band with [`fit_single_lq_compton`](@ref).
 
 The model is a Gaussian peak plus an exponentially modified Gaussian background
@@ -39,6 +41,7 @@ A tuple `(result, report)` of two `OrderedDict`s keyed by `compton_bands`, with 
 `result` and `report` `NamedTuple`s of [`fit_single_lq_compton`](@ref) as values.
 """
 function fit_lq_compton(peakhists::Vector{<:Histogram}, peakstats::StructArray, compton_bands::Array{T},; pars_lq::NamedTuple{(:μ, :μ_err, :σ, :σ_err)}=NamedTuple{(:μ, :μ_err, :σ, :σ_err)}(nothing, nothing, nothing, nothing), uncertainty::Bool=false) where T<:Unitful.Energy{<:Real}
+    Base.depwarn("`fit_lq_compton` is deprecated and will be removed in the next breaking release.", :fit_lq_compton)
     # create return and result dicts
     result = OrderedDict{T, NamedTuple}()
     report = OrderedDict{T, NamedTuple}()
@@ -92,72 +95,22 @@ function fit_single_lq_compton(h::Histogram, ps::NamedTuple; uncertainty::Bool=t
                 δ = Uniform(0.01, 1e2)
             )
     
-    # transform back to frequency space
-    f_trafo = BAT.DistributionTransform(Normal, pseudo_prior)
-
-    # start values for MLE
-    v_init = Vector(mean(f_trafo.target_dist))
-
     # create loglikehood function
     f_loglike = let f_fit = f_lq_compton, ll = HistLogLike(h), interval = Interval(extrema(h.edges[1])...)
         v -> ll(x -> x in interval ? f_fit(x, v) : 0)
     end
 
-    # MLE
-    optf = OptimizationFunction((u, p) -> ((-) ∘ f_loglike ∘ inverse(f_trafo))(u), AutoForwardDiff())
-    optpro = OptimizationProblem(optf, v_init, ())
-    res = solve(optpro, LBFGSB(), maxiters = 3000)#, maxtime=optim_time_limit)
+    mle = fit_mle(f_loglike, pseudo_prior; uncertainty, covariance = :zeros_nonfinite)
+    v_ml = mle.v_ml
+    @debug "Best Fit values" v_ml mle.v_ml_err
 
-    converged = (res.retcode == ReturnCode.Success)
-    if !converged @warn "Fit did not converge" end
-
-    # best fit results
-    v_ml = inverse(f_trafo)(res.u)
-
-    f_loglike_array = let f_fit = aoe_compton_peakshape, ll = HistLogLike(h), interval = Interval(extrema(h.edges[1])...)
-        v -> - ll(x -> x in interval ? f_fit(x, v...) : 0)
-    end
-
-    if uncertainty && converged
-        # Calculate the Hessian matrix using ForwardDiff
-        H = ForwardDiff.hessian(f_loglike_array, tuple_to_array(v_ml))
-
-        param_covariance = nothing
-        if !all(isfinite.(H))
-            @warn "Hessian matrix is not finite"
-            param_covariance = zeros(length(v_ml), length(v_ml))
-        else
-            # Calculate the parameter covariance matrix
-            param_covariance = inv(H)
-        end
-        if ~isposdef(param_covariance)
-            param_covariance = nearestSPD(param_covariance)
-        end
-        # Extract the parameter uncertainties
-        v_ml_err = array_to_tuple(sqrt.(abs.(diag(param_covariance))), v_ml)
-
-        # get p-value 
-        pval, chi2, dof = p_value(f_lq_compton, h, v_ml)
-        # calculate normalized residuals
-        residuals, residuals_norm, _, bin_centers = get_residuals(f_lq_compton, h, v_ml)
-
-        @debug "Best Fit values"
-        @debug "μ: $(v_ml.μ) ± $(v_ml_err.μ)"
-        @debug "σ: $(v_ml.σ) ± $(v_ml_err.σ)"
-        @debug "n: $(v_ml.n) ± $(v_ml_err.n)"
-        @debug "B: $(v_ml.B) ± $(v_ml_err.B)"
-
-        result = merge(NamedTuple{keys(v_ml)}([measurement(v_ml[k], v_ml_err[k]) for k in keys(v_ml)]...),
-                    (gof = (pvalue = pval, chi2 = chi2, dof = dof, covmat = param_covariance, 
-                    residuals = residuals, residuals_norm = residuals_norm, bin_centers = bin_centers),))
+    result = if isnothing(mle.covmat)
+        v_ml
     else
-        @debug "Best Fit values"
-        @debug "μ: $(v_ml.μ)"
-        @debug "σ: $(v_ml.σ)"
-        @debug "n: $(v_ml.n)"
-        @debug "B: $(v_ml.B)"
-
-        result = merge(v_ml, )
+        g = binned_gof(f_lq_compton, h, v_ml; statistic = :pearson)
+        merge(NamedTuple{keys(v_ml)}([measurement(v_ml[k], mle.v_ml_err[k]) for k in keys(v_ml)]...),
+              (gof = (pvalue = g.pvalue, chi2 = g.chi2, dof = g.dof, covmat = mle.covmat,
+                      residuals = g.residuals, residuals_norm = g.residuals_norm, bin_centers = g.bin_centers),))
     end
     report = (
             v = v_ml,
