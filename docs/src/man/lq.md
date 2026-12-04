@@ -102,6 +102,6 @@ For each LQ definition, the dataflow runs:
 
 ## Compton-Band Fits
 
-[`fit_lq_compton`](@ref) fits the LQ distribution in Compton bands with the same peak shape as the A/E bands ([`aoe_compton_peakshape`](@ref)).
+[`fit_lq_compton`](@ref) (deprecated, to be removed in the next breaking release) fits the LQ distribution in Compton bands with the same peak shape as the A/E bands ([`aoe_compton_peakshape`](@ref)).
 It takes the band histograms `peakhists`, the start values `peakstats`, and the band energies, in the format returned by [`generate_aoe_compton_bands`](@ref), and returns an ordered dictionary of results and reports keyed by the band energy.
 The dataflow does not use it.

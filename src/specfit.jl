@@ -23,7 +23,8 @@ values in `peakstats`. The fits run in parallel on the available threads.
 * `uncertainty::Bool = true`: Calculate parameter uncertainties and goodness of fit.
 * `low_e_tail::Bool = true`: Fit the low-energy tail.
 * `iterative_fit::Bool = false`: If `true` and the covariance matrix of a fit is not
-  positive definite, repeat that fit without low-energy tail.
+  positive definite, repeat that fit without low-energy tail. The stored covariance matrix is
+  already made positive definite (`nearestSPD`), so at present the fit is not repeated.
 * `fit_func::Vector{Symbol}`: Fit function of each line (see [`fit_single_peak_th228`](@ref)).
   Default is `:gamma_def` for all lines.
 * `pseudo_prior::NamedTupleDist = NamedTupleDist(empty = true)`: Replaces fields of the default
