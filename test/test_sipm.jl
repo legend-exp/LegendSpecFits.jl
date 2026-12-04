@@ -3,6 +3,7 @@ using LegendSpecFits
 using Test
 using Random
 using StatsBase
+using Measurements: value as mvalue, uncertainty as muncert
 
 @testset "SiPM simple calibration" begin
     rng = Random.MersenneTwister(1234)
@@ -33,4 +34,18 @@ using StatsBase
         # the single-trigger spectrum is empty from ~0.25 to ~0.6 PE: the threshold sits well inside
         @test 0.3 < result.trigger_threshold_cal < 0.6
     end
+end
+
+@testset "SiPM spectrum fit" begin
+    # calibrated amplitudes: 1, 2 and 3 P.E. peaks with σ = 0.1 P.E.
+    rng = Random.MersenneTwister(42)
+    pe_cal = vcat(randn(rng, 40_000) .* 0.1 .+ 1, randn(rng, 10_000) .* 0.1 .+ 2, randn(rng, 2_500) .* 0.1 .+ 3)
+    Random.seed!(42)  # initialization of the Gaussian mixture
+    # one Gaussian per peak, so that each resolution is the FWHM of one Gaussian
+    result, report = fit_sipm_spectrum(pe_cal, 0.5, 3.5; n_mixtures = 3)
+    @test result.peaks == [1, 2, 3]
+    @test all(isapprox.(mvalue.(result.positions_cal), [1, 2, 3], atol = 0.02))
+    @test all(isapprox.(mvalue.(result.resolutions_cal), 2 * sqrt(2 * log(2)) * 0.1, rtol = 0.05))
+    @test all(x -> isfinite(muncert(x)) && muncert(x) > 0, result.μ)
+    @test 0 <= result.gof.pvalue <= 1
 end
