@@ -125,6 +125,16 @@ end
     @test LegendSpecFits._poisson_logpdf(-1.0, 2.0) == -Inf
     @test LegendSpecFits._poisson_logpdf(0.0, 0.0) == 0.0
     @test LegendSpecFits._poisson_logpdf(0.0, 1.0) == -Inf
+    # A zero rate in an empty bin stays finite under AD: ForwardDiff >= 1
+    # breaks value ties by the partials, which made `λ > 0` true for a dual
+    # zero and gave 0 * log(0) = NaN (regression):
+    @test ForwardDiff.derivative(λ -> LegendSpecFits._poisson_logpdf(λ, 0), 0.0) == -1.0
+    # Same through a model: the linear background crosses zero at the center
+    # of the last, empty bin, so its expected count is exactly zero:
+    ℒz = binned_poisson_likelihood(p -> PolynomialShape(p.b0, p.b1), Histogram(0.0:1.0:4.0, [1, 1, 1, 0]))
+    @test only(LegendSpecFits._bin_masses(PolynomialShape(3.5, -1.0), [3.0, 4.0])) == 0
+    @test isfinite(logdensityof(ℒz, (b0 = 3.5, b1 = -1.0)))
+    @test all(isfinite, ForwardDiff.gradient(v -> logdensityof(ℒz, (b0 = v[1], b1 = v[2])), [3.5, -1.0]))
 
     # Distribution intensities are converted to measures:
     @test BinnedPoissonProcess(d, edges) isa BinnedPoissonProcess{<:BAT.BATMeasure}
