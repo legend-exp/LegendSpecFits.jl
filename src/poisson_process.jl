@@ -89,7 +89,9 @@ _bin_masses(m::MeasureBase.SuperpositionMeasure, edges::AbstractVector{<:Real}) 
 # Poisson log-pmf with the k = 0 limit at λ = 0. Any negative rate is
 # invalid and must yield -Inf, so that optimizers reject intensities that
 # turn negative (e.g. via polynomial shape components) instead of being
-# rewarded for them in empty bins:
+# rewarded for them in empty bins. `xlogy` keeps an empty bin at -λ when
+# λ is an AD dual with value 0 (ForwardDiff >= 1 breaks the `λ > 0` tie by
+# the partials):
 _poisson_logpdf(λ::Real, k::Real) =
-    λ > 0 ? k * log(λ) - λ - loggamma(k + 1) :
+    λ > 0 ? xlogy(k, λ) - λ - loggamma(k + 1) :
     (iszero(λ) && iszero(k) ? -float(λ) : oftype(float(λ), -Inf))
