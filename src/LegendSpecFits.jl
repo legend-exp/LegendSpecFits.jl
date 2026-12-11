@@ -26,7 +26,6 @@ using DensityInterface: densityof
 using FunctionChains: ffcomp
 using Distributions
 using FillArrays
-using Format
 using ForwardDiff
 using GaussianMixtures
 using IntervalSets
@@ -43,7 +42,6 @@ using Measurements: uncertainty
 using NativeMinuit: Minuit, migrad!
 using OrderedCollections
 using Optimization
-using OptimizationBBO
 using OptimizationLBFGSB: LBFGSB
 using OptimizationNLopt
 using OptimizationOptimJL
@@ -68,6 +66,7 @@ include("peakshapes.jl")
 include("shape_measures.jl")
 include("poisson_process.jl")
 include("likelihoods.jl")
+include("fit_core.jl")
 include("priors.jl")
 include("peakstats.jl")
 include("simple_cuts.jl")
@@ -88,7 +87,6 @@ include("aoefit_combined.jl")
 include("aoe_cut.jl")
 include("aoe_ctc.jl")
 include("aoe_filter_optimization.jl")
-include("specfit_combined.jl")
 include("ctc.jl")
 include("qc.jl")
 include("gof.jl")

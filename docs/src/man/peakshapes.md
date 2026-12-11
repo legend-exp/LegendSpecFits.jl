@@ -86,7 +86,7 @@ fig
 
 The expected counts in a bin of width $\Delta x$ are $f(x)\,\Delta x$ for $x$ at the bin center.
 
-Besides the gamma peak, the package defines the shapes used for A/E distributions ([`aoe_compton_peakshape`](@ref) and its components, [`two_emg_aoe_compton_peakshape`](@ref)), the sum of two Gaussians [`double_gaussian`](@ref), the energy dependence of the A/E resolution [`ex_step_gauss`](@ref), and the generic [`linear_function`](@ref) and [`exponential_decay`](@ref). The A/E shapes are used in [A/E Pulse-Shape Discrimination](@ref).
+Besides the gamma peak, the package defines the shapes used for A/E distributions ([`aoe_compton_peakshape`](@ref) and its components, [`two_emg_aoe_compton_peakshape`](@ref)), the sum of two Gaussians [`double_gaussian`](@ref), the energy dependence of the A/E resolution [`ex_step_gauss`](@ref) (deprecated), and the generic [`linear_function`](@ref) (deprecated) and [`exponential_decay`](@ref). The deprecated names are removed in the next breaking release. The A/E shapes are used in [A/E Pulse-Shape Discrimination](@ref).
 
 ## Binned Poisson Likelihood
 
@@ -180,7 +180,7 @@ Several fit functions do not use the gamma peak shape. They fit a Gaussian to a 
 | [`fit_half_trunc_gauss`](@ref) | values | one half of a Gaussian: right of `cuts.max` or, with `left = true`, left of it | `μ σ` |
 | [`fit_half_centered_trunc_gauss`](@ref) | values | one half of a Gaussian with fixed mean `μ` | `σ` |
 | [`fit_binned_trunc_gauss`](@ref) | histogram | as `fit_single_trunc_gauss`, binned Poisson likelihood with amplitude | `μ σ n` |
-| [`fit_binned_half_trunc_gauss`](@ref) | histogram | as `fit_half_trunc_gauss`, binned Poisson likelihood with amplitude | `μ σ n` |
+| [`fit_binned_half_trunc_gauss`](@ref) (deprecated) | histogram | as `fit_half_trunc_gauss`, binned Poisson likelihood with amplitude | `μ σ n` |
 | [`fit_binned_double_gauss`](@ref) | histogram | sum of two Gaussians ([`double_gaussian`](@ref)) | `μ1 σ1 n1 μ2 σ2 n2` |
 
 The half-Gaussian fits use only the side of a peak that is not distorted by a tail or by a second population. The truncation to `cuts` excludes the background far from the peak.

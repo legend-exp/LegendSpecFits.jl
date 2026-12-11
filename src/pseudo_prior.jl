@@ -1,6 +1,18 @@
 # Empirical value:
 const _almost_zero = 1e-7
 
+# Fit parameters of the gamma peak models of `get_th228_fit_functions`, in the order of the fit results.
+const gamma_model_pars = (
+    gamma_def           = (:μ, :σ, :n, :skew_fraction, :skew_width, :background, :step_amplitude),
+    gamma_bckFlat       = (:μ, :σ, :n, :skew_fraction, :skew_width, :background),
+    gamma_tails         = (:μ, :σ, :n, :skew_fraction, :skew_width, :background, :step_amplitude, :skew_fraction_highE, :skew_width_highE),
+    gamma_tails_bckFlat = (:μ, :σ, :n, :skew_fraction, :skew_width, :background, :skew_fraction_highE, :skew_width_highE),
+    gamma_bckSlope      = (:μ, :σ, :n, :skew_fraction, :skew_width, :background, :step_amplitude, :background_slope),
+    gamma_bckExp        = (:μ, :σ, :n, :skew_fraction, :skew_width, :background, :step_amplitude, :background_exp),
+    gamma_minimal       = (:μ, :σ, :n, :background),
+)
+gamma_model_pars_of(fit_func::Symbol) = get(() -> throw(ArgumentError("Unknown fit function: $fit_func")), gamma_model_pars, fit_func)
+
 function get_standard_pseudo_prior(h::Histogram, ps::NamedTuple{(:peak_pos, :peak_fwhm, :peak_sigma, :peak_counts, :bin_width, :mean_background, :mean_background_step, :mean_background_std), NTuple{8, T}}, fit_func::Symbol; low_e_tail::Bool=true, fixed_position::Bool=false) where T<:Real
     # base priors common with all functions
     window_left = ps.peak_pos - minimum(h.edges[1])
@@ -21,27 +33,8 @@ function get_standard_pseudo_prior(h::Histogram, ps::NamedTuple{(:peak_pos, :pea
             background_exp = weibull_from_mx(3e-2, 5e-2)
         )
     
-    # extract single prior arguments
-    (; μ, σ, n, skew_fraction, skew_width, background, step_amplitude, skew_fraction_highE, skew_width_highE, background_slope, background_exp) = pprior_base
-    
-    # select prior based on fit function
-    if fit_func == :gamma_def
-        NamedTupleDist(; μ, σ, n, skew_fraction, skew_width, background, step_amplitude)
-    elseif fit_func == :gamma_bckFlat
-        NamedTupleDist(; μ, σ, n, skew_fraction, skew_width, background)
-    elseif fit_func == :gamma_tails
-        NamedTupleDist(; μ, σ, n, skew_fraction, skew_width, background, step_amplitude, skew_fraction_highE, skew_width_highE)
-    elseif fit_func == :gamma_tails_bckFlat
-        NamedTupleDist(; μ, σ, n, skew_fraction, skew_width, background, skew_fraction_highE, skew_width_highE)
-    elseif fit_func == :gamma_bckSlope
-        NamedTupleDist(; μ, σ, n, skew_fraction, skew_width, background, step_amplitude, background_slope)
-    elseif fit_func == :gamma_bckExp
-        NamedTupleDist(; μ, σ, n, skew_fraction, skew_width, background, step_amplitude, background_exp)
-    elseif fit_func == :gamma_minimal
-        NamedTupleDist(; μ, σ, n, background)
-    else
-        throw(ArgumentError("Unknown fit function: $fit_func"))
-    end
+    # the priors of the parameters of the fit function
+    NamedTupleDist(; (p => getproperty(pprior_base, p) for p in gamma_model_pars_of(fit_func))...)
 end
 
 function get_pseudo_prior(h::Histogram, ps::NamedTuple{(:peak_pos, :peak_fwhm, :peak_sigma, :peak_counts, :bin_width, :mean_background, :mean_background_step, :mean_background_std), NTuple{8, T}}, fit_func::Symbol; pseudo_prior::NamedTupleDist=NamedTupleDist(empty = true), kwargs...) where T<:Real
@@ -79,13 +72,21 @@ function get_subpeaks_pseudo_prior(h_survived::Histogram, h_cut::Histogram, ps::
 
                 σ_survived = ifelse(fix_σ, ConstValueDist(mvalue(ps.σ)), weibull_from_mx(mvalue(ps.σ), 1.5*mvalue(ps.σ))),
                 σ_cut = ifelse(fix_σ, ConstValueDist(mvalue(ps.σ)), weibull_from_mx(mvalue(ps.σ), 1.5*mvalue(ps.σ))),
-                
-                skew_fraction_survived = ifelse(fix_skew_fraction, ConstValueDist(mvalue(ps.skew_fraction)), standard_pseudo_prior_survived.skew_fraction),
-                skew_fraction_cut = ifelse(fix_skew_fraction, ConstValueDist(mvalue(ps.skew_fraction)), standard_pseudo_prior_cut.skew_fraction),
-                skew_width_survived = ifelse(fix_skew_width, mvalue(ps.skew_width), standard_pseudo_prior_survived.skew_width),
-                skew_width_cut = ifelse(fix_skew_width, mvalue(ps.skew_width), standard_pseudo_prior_cut.skew_width),
             ),
-        
+
+            if haskey(ps, :skew_fraction) && haskey(ps, :skew_width)
+                NamedTupleDist(
+                    skew_fraction_survived = ifelse(fix_skew_fraction, ConstValueDist(mvalue(ps.skew_fraction)), standard_pseudo_prior_survived.skew_fraction),
+                    skew_fraction_cut = ifelse(fix_skew_fraction, ConstValueDist(mvalue(ps.skew_fraction)), standard_pseudo_prior_cut.skew_fraction),
+                    skew_width_survived = ifelse(fix_skew_width, mvalue(ps.skew_width), standard_pseudo_prior_survived.skew_width),
+                    skew_width_cut = ifelse(fix_skew_width, mvalue(ps.skew_width), standard_pseudo_prior_cut.skew_width),
+                )
+            else
+                NamedTupleDist(
+                    μ = ConstValueDist(mvalue(ps.μ)),
+                )
+            end,
+
             if haskey(ps, :step_amplitude)
                 NamedTupleDist(
                     step_amplitude = ConstValueDist(mvalue(ps.step_amplitude)),
@@ -146,150 +147,21 @@ function get_subpeaks_pseudo_prior(h_survived::Histogram, h_cut::Histogram, ps::
 end
 
 
-function get_subpeaks_v_ml(v::NamedTuple, fit_func::Symbol)
-    if fit_func == :gamma_def
-        v_survived = (
-                μ = v.μ, 
-                σ = v.σ_survived, 
-                n = v.n * v.sf, 
-                skew_fraction = v.skew_fraction_survived,
-                skew_width = v.skew_width_survived,
-                background = v.background * v.bsf,
-                step_amplitude = v.step_amplitude * v.sasf,
-            )
-            v_cut = (
-                μ = v.μ, 
-                σ = v.σ_cut, 
-                n = v.n * (1 - v.sf), 
-                skew_fraction = v.skew_fraction_cut,
-                skew_width = v.skew_width_cut,
-                background = v.background * (1 - v.bsf),
-                step_amplitude = v.step_amplitude * (1 - v.sasf),
-            )
-        v_survived, v_cut
-    elseif fit_func == :gamma_bckFlat
-        v_survived = (
-                μ = v.μ, 
-                σ = v.σ_survived, 
-                n = v.n * v.sf, 
-                skew_fraction = v.skew_fraction_survived,
-                skew_width = v.skew_width_survived,
-                background = v.background * v.bsf,
-            )
-            v_cut = (
-                μ = v.μ, 
-                σ = v.σ_cut, 
-                n = v.n * (1 - v.sf), 
-                skew_fraction = v.skew_fraction_cut,
-                skew_width = v.skew_width_cut,
-                background = v.background * (1 - v.bsf),
-            )
-        v_survived, v_cut
-    elseif fit_func == :gamma_tails
-        v_survived = (
-                μ = v.μ, 
-                σ = v.σ_survived, 
-                n = v.n * v.sf, 
-                skew_fraction = v.skew_fraction_survived,
-                skew_width = v.skew_width_survived,
-                background = v.background * v.bsf,
-                step_amplitude = v.step_amplitude * v.sasf,
-                skew_fraction_highE = v.skew_fraction_highE_survived,
-                skew_width_highE = v.skew_width_highE_survived,
-            )
-            v_cut = (
-                μ = v.μ, 
-                σ = v.σ_cut, 
-                n = v.n * (1 - v.sf), 
-                skew_fraction = v.skew_fraction_cut,
-                skew_width = v.skew_width_cut,
-                background = v.background * (1 - v.bsf),
-                step_amplitude = v.step_amplitude * (1 - v.sasf),
-                skew_fraction_highE = v.skew_fraction_highE_cut,
-                skew_width_highE = v.skew_width_highE_cut,
-            )
-        v_survived, v_cut
-    elseif fit_func == :gamma_tails_bckFlat
-        v_survived = (
-                μ = v.μ, 
-                σ = v.σ_survived, 
-                n = v.n * v.sf, 
-                skew_fraction = v.skew_fraction_survived,
-                skew_width = v.skew_width_survived,
-                background = v.background * v.bsf,
-                skew_fraction_highE = v.skew_fraction_highE_survived,
-                skew_width_highE = v.skew_width_highE_survived,
-            )
-            v_cut = (
-                μ = v.μ, 
-                σ = v.σ_cut, 
-                n = v.n * (1 - v.sf), 
-                skew_fraction = v.skew_fraction_cut,
-                skew_width = v.skew_width_cut,
-                background = v.background * (1 - v.bsf),
-                skew_fraction_highE = v.skew_fraction_highE_cut,
-                skew_width_highE = v.skew_width_highE_cut,
-            )
-        v_survived, v_cut
-    elseif fit_func == :gamma_bckSlope
-        v_survived = (
-                μ = v.μ, 
-                σ = v.σ_survived, 
-                n = v.n * v.sf, 
-                skew_fraction = v.skew_fraction_survived,
-                skew_width = v.skew_width_survived,
-                background = v.background * v.bsf,
-                step_amplitude = v.step_amplitude * v.sasf,
-                background_slope = v.background_slope_survived,
-            )
-            v_cut = (
-                μ = v.μ, 
-                σ = v.σ_cut, 
-                n = v.n * (1 - v.sf), 
-                skew_fraction = v.skew_fraction_cut,
-                skew_width = v.skew_width_cut,
-                background = v.background * (1 - v.bsf),
-                step_amplitude = v.step_amplitude * (1 - v.sasf),
-                background_slope = v.background_slope_cut,
-            )
-        v_survived, v_cut
-    elseif fit_func == :gamma_bckExp
-        v_survived = (
-                μ = v.μ, 
-                σ = v.σ_survived, 
-                n = v.n * v.sf, 
-                skew_fraction = v.skew_fraction_survived,
-                skew_width = v.skew_width_survived,
-                background = v.background * v.bsf,
-                step_amplitude = v.step_amplitude * v.sasf,
-                background_exp = v.background_exp_survived,
-            )
-            v_cut = (
-                μ = v.μ, 
-                σ = v.σ_cut, 
-                n = v.n * (1 - v.sf), 
-                skew_fraction = v.skew_fraction_cut,
-                skew_width = v.skew_width_cut,
-                background = v.background * (1 - v.bsf),
-                step_amplitude = v.step_amplitude * (1 - v.sasf),
-                background_exp = v.background_exp_cut,
-            )
-        v_survived, v_cut
-    elseif fit_func == :gamma_minimal 
-        v_survived = (
-            μ = v.μ, 
-            σ = v.σ_survived, 
-            n = v.n * v.sf, 
-            background = v.background * v.bsf,
-        )
-        v_cut = (
-            μ = v.μ, 
-            σ = v.σ_cut, 
-            n = v.n * (1 - v.sf), 
-            background = v.background * (1 - v.bsf),
-        )
-        v_survived, v_cut
-    else
-        throw(ArgumentError("Unknown fit function: $fit_func"))
-    end
+# Expression of the parameter `p` of the survived (`part = :survived`) or the cut (`:cut`) histogram in `get_subpeaks_v_ml`.
+function subpeak_par_expr(p::Symbol, part::Symbol)
+    fractions = (n = :sf, background = :bsf, step_amplitude = :sasf)
+    p == :μ && return :(v.μ)
+    haskey(fractions, p) || return :(v.$(Symbol(p, :_, part)))
+    part == :survived ? :(v.$p * v.$(fractions[p])) : :(v.$p * (1 - v.$(fractions[p])))
 end
+subpeak_part_expr(pars::Tuple, part::Symbol) = :(NamedTuple{$pars}(($(map(p -> subpeak_par_expr(p, part), pars)...),)))
+
+"""
+    get_subpeaks_v_ml(v::NamedTuple, ::Val{pars})
+
+Parameters `pars` (e.g. `gamma_model_pars.gamma_def`) of the survived and of the cut histogram from the parameters `v` of
+the fit of [`fit_subpeaks_th228`](@ref): the position `μ` is shared, the counts `n`, `background` and `step_amplitude` are
+split by the survival fractions `sf`, `bsf` and `sasf`, and every other parameter `p` has its own values `p_survived` and
+`p_cut`. The function is generated from `pars`, so that the likelihood stays type-stable.
+"""
+@generated get_subpeaks_v_ml(v::NamedTuple, ::Val{pars}) where pars = :(($(subpeak_part_expr(pars, :survived)), $(subpeak_part_expr(pars, :cut))))

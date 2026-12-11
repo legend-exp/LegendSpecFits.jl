@@ -88,8 +88,7 @@ function fit_sipm_spectrum(pe_cal::Vector{<:Real}, min_pe::Real=0.5, max_pe::Rea
         H = ForwardDiff.hessian(f_loglike, μσw_ml)
     
         # Calculate the parameter covariance matrix
-        param_covariance_raw = inv(H)
-        param_covariance = nearestSPD(param_covariance_raw)
+        param_covariance = mle_covariance(H, :spd)
 
         # Extract the parameter uncertainties
         μσw_ml_err = sqrt.(abs.(diag(param_covariance)))
@@ -100,22 +99,17 @@ function fit_sipm_spectrum(pe_cal::Vector{<:Real}, min_pe::Real=0.5, max_pe::Rea
             (x, μσw)  -> sum(h.weights) .* sum(μσw[2*n+1:end] .* pdf.(Normal.(μσw[1:n], μσw[n+1:2*n]), x))
         end
 
-        # calculate p-value
-        pval, chi2, dof = p_value_poissonll(fit_function, h, μσw_ml) # based on likelihood ratio 
-
-        # calculate normalized residuals
-        residuals, residuals_norm, _, bin_centers = get_residuals(fit_function, h, μσw_ml)
-
-        gof = (pvalue = pval, 
-                chi2 = chi2, 
-                dof = dof, 
-                covmat = param_covariance, 
-                mean_residuals = mean(residuals_norm),
-                median_residuals = median(residuals_norm),
-                std_residuals = std(residuals_norm))
-        gof_report = merge(gof, (residuals = residuals, 
-                                residuals_norm = residuals_norm,
-                                bin_centers = bin_centers))
+        g = binned_gof(fit_function, h, μσw_ml)
+        gof = (pvalue = g.pvalue,
+                chi2 = g.chi2,
+                dof = g.dof,
+                covmat = param_covariance,
+                mean_residuals = mean(g.residuals_norm),
+                median_residuals = median(g.residuals_norm),
+                std_residuals = std(g.residuals_norm))
+        gof_report = merge(gof, (residuals = g.residuals,
+                                residuals_norm = g.residuals_norm,
+                                bin_centers = g.bin_centers))
 
         μ, σ, w = measurement.(μ_ml, μ_err), measurement.(σ_ml, σ_err), measurement.(w_ml, w_err)
     else

@@ -6,11 +6,14 @@ using Measurements: value as mvalue
 using Distributions
 using StatsBase
 using Interpolations
-using Unitful 
+using Unitful
+using LinearAlgebra: isposdef
+using Random
 include("test_utils.jl")
 
 @testset "specfit" begin
     # load data, simple calibration 
+    Random.seed!(1)
     energy_test, th228_lines = generate_mc_spectrum(200000)
     
     # simple calibration fit 
@@ -20,6 +23,11 @@ include("test_utils.jl")
     # fit 
     result, report = fit_peaks(result_simple.peakhists, result_simple.peakstats, ustrip.(th228_lines),; uncertainty=true,calib_type = :th228, fit_func = [:gamma_def, :gamma_tails, :gamma_bckExp, :gamma_tails_bckFlat, :gamma_bckSlope, :gamma_minimal, :gamma_bckFlat]);
     @test all([isapprox(mvalue(result[peak].µ), ustrip(th228_lines[i]), atol = 0.2*ustrip(th228_lines[i])) for (i, peak) in enumerate(sort!(Float64.(keys(result))))])
+
+    # `iterative_fit` reads the covariance matrix from `gof` (it threw before); that matrix is already
+    # positive definite, so this checks only the condition, the refit without low-energy tail is not reached
+    result_it, _ = fit_peaks(result_simple.peakhists, result_simple.peakstats, ustrip.(th228_lines); calib_type = :th228, iterative_fit = true)
+    @test all(isposdef(result_it[peak].gof.covmat) for peak in keys(result_it))
 end
 
 @testset "fit_subpeaks_th228" begin

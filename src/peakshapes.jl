@@ -53,11 +53,14 @@ step_gauss(x::Real, μ::Real, σ::Real) = erfc( (μ-x) / (sqrt2 * σ) ) / 2
 """
     linear_function(x::Real, slope::Real, intercept::Real)
 
+Deprecated: unused, will be removed in the next breaking release.
+
 Evaluates the linear function `slope * x + intercept` at `x`.
 """
 function linear_function(
     x::Real, slope::Real, intercept::Real
 )
+    Base.depwarn("`linear_function` is deprecated and will be removed in the next breaking release.", :linear_function)
     return slope * x + intercept
 end
 export linear_function
@@ -201,6 +204,8 @@ export highEtail_peakshape
 """
     ex_step_gauss(x::Real, l::Real, k::Real, t::Real, d::Real)
 
+Deprecated: unused, will be removed in the next breaking release.
+
 Evaluates `(exp(k * (x - l)) + d) / (exp((x - l) / t) + l)` at `x`.
 
 This is the energy dependence of the A/E resolution model of GERDA
@@ -210,6 +215,7 @@ function ex_step_gauss(
     x::Real, l::Real, k::Real, 
     t::Real, d::Real
 )
+    Base.depwarn("`ex_step_gauss` is deprecated and will be removed in the next breaking release.", :ex_step_gauss)
     # `+ l` as published in GERDA Eq. (1), EPJC 73 (2013) 2583 (l ≈ 1 in
     # normalized A/E, so nearly identical to a logistic-style `+ 1`):
     return (exp(k*(x-l)) + d) / (exp((x-l)/t) + l)

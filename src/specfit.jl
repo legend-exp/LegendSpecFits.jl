@@ -23,7 +23,8 @@ values in `peakstats`. The fits run in parallel on the available threads.
 * `uncertainty::Bool = true`: Calculate parameter uncertainties and goodness of fit.
 * `low_e_tail::Bool = true`: Fit the low-energy tail.
 * `iterative_fit::Bool = false`: If `true` and the covariance matrix of a fit is not
-  positive definite, repeat that fit without low-energy tail.
+  positive definite, repeat that fit without low-energy tail. The stored covariance matrix is
+  already made positive definite (`nearestSPD`), so at present the fit is not repeated.
 * `fit_func::Vector{Symbol}`: Fit function of each line (see [`fit_single_peak_th228`](@ref)).
   Default is `:gamma_def` for all lines.
 * `pseudo_prior::NamedTupleDist = NamedTupleDist(empty = true)`: Replaces fields of the default
@@ -73,12 +74,12 @@ function fit_peaks_th228(peakhists::Array, peakstats::StructArray, th228_lines::
 
         # check covariance matrix for being semi positive definite (no negative uncertainties)
         if uncertainty
-            if iterative_fit && !isposdef(result_peak.covmat)
+            if iterative_fit && haskey(result_peak.gof, :covmat) && !isposdef(result_peak.gof.covmat)
                 @warn "Covariance matrix not positive definite for peak $peak - repeat fit without low energy tail"
-                pval_save = result_peak.pval
+                pval_save = result_peak.gof.pvalue
                 result_peak, report_peak = fit_single_peak_th228(h, ps, ; uncertainty=uncertainty, low_e_tail=false, fit_func = f, pseudo_prior = pseudo_prior)
-                @info "New covariance matrix is positive definite: $(isposdef(result_peak.covmat))"
-                @info "p-val with low-energy tail  p=$(round(pval_save,digits=5)) , without low-energy tail: p=$(round((result_peak.pval),digits=5))"
+                @info "New covariance matrix is positive definite: $(haskey(result_peak.gof, :covmat) && isposdef(result_peak.gof.covmat))"
+                @info "p-val with low-energy tail  p=$(round(pval_save,digits=5)) , without low-energy tail: p=$(round(get(result_peak.gof, :pvalue, NaN),digits=5))"
                 end
         end
         # save results 
@@ -157,12 +158,6 @@ function fit_single_peak_th228(h::Histogram, ps::NamedTuple{(:peak_pos, :peak_fw
     # create standard pseudo priors
     pseudo_prior = get_pseudo_prior(h, ps, fit_func; pseudo_prior = pseudo_prior, fixed_position = fixed_position, low_e_tail = low_e_tail)
     
-    # transform back to frequency space
-    f_trafo = BAT.DistributionTransform(Normal, pseudo_prior)
-
-    # start values for MLE
-    v_init = Vector(mean(f_trafo.target_dist)) 
-
     # get fit function with background center
     fit_function = get_th228_fit_functions(; background_center = background_center)[fit_func]
 
@@ -171,62 +166,31 @@ function fit_single_peak_th228(h::Histogram, ps::NamedTuple{(:peak_pos, :peak_fw
         v -> ll(x -> x in interval ? f_fit(x, v) : 0)
     end
 
-    # MLE
-    optf = OptimizationFunction((u, p) -> ((-) ∘ f_loglike ∘ inverse(f_trafo))(u), AutoForwardDiff())
-    optpro = OptimizationProblem(optf, v_init, ())
-    res = solve(optpro, LBFGSB(), maxiters = 3000) #, maxtime=optim_time_limit)
+    mle = fit_mle(f_loglike, pseudo_prior; uncertainty)
+    v_ml, converged = mle.v_ml, mle.converged
 
-    converged = (res.retcode == ReturnCode.Success)
-    if !converged @warn "Fit did not converge" end
-
-    # best fit results
-    v_ml = inverse(f_trafo)(res.u)
-
-    f_loglike_array = let f_fit=fit_function, h=h, v_keys = keys(pseudo_prior) #same loglikelihood function as f_loglike, but has array as input instead of NamedTuple
-        v ->  - hist_loglike(x -> f_fit(x, NamedTuple{v_keys}(v)), h)
-    end
-
-    if uncertainty && converged
-        # Calculate the Hessian matrix using ForwardDiff
-        H = ForwardDiff.hessian(f_loglike_array, tuple_to_array(v_ml))
-
-        # Calculate the parameter covariance matrix
-        param_covariance_raw = inv(H)
-        param_covariance = nearestSPD(param_covariance_raw)
-
-        # Extract the parameter uncertainties
-        v_ml_err = array_to_tuple(sqrt.(abs.(diag(param_covariance))), v_ml)
-
-        # calculate p-value
-        pval, chi2, dof = p_value_poissonll(fit_function, h, v_ml) # based on likelihood ratio 
-
-        # calculate normalized residuals
-        residuals, residuals_norm, _, _ = get_residuals(fit_function, h, v_ml)
+    if !isnothing(mle.covmat)
+        param_covariance, v_ml_err = mle.covmat, mle.v_ml_err
+        g = binned_gof(fit_function, h, v_ml)
 
         # get fwhm of peak
-        fwhm, fwhm_err = 
+        fwhm, fwhm_err =
             try
                 get_peak_fwhm_th228(v_ml, param_covariance)
             catch e
                 get_peak_fwhm_th228(v_ml, v_ml_err)
             end
+        @debug "Best Fit values" v_ml v_ml_err g.pvalue fwhm fwhm_err
 
-        @debug "Best Fit values"
-        @debug "μ: $(v_ml.μ) ± $(v_ml_err.μ)"
-        @debug "σ: $(v_ml.σ) ± $(v_ml_err.σ)"
-        @debug "n: $(v_ml.n) ± $(v_ml_err.n)"
-        @debug "p: $pval , chi2 = $(chi2) with $(dof) dof"
-        @debug "FWHM: $(fwhm) ± $(fwhm_err)"
-    
         result = merge(NamedTuple{keys(v_ml)}([measurement(v_ml[k], v_ml_err[k]) for k in keys(v_ml)]...),
-                (fwhm = measurement(fwhm, fwhm_err), fit_func = fit_func, 
-                    gof = (pvalue = pval, 
-                            chi2 = chi2, 
-                            dof = dof, 
-                            covmat = param_covariance, 
-                            mean_residuals = mean(residuals_norm),
-                            median_residuals = median(residuals_norm),
-                            std_residuals = std(residuals_norm),
+                (fwhm = measurement(fwhm, fwhm_err), fit_func = fit_func,
+                    gof = (pvalue = g.pvalue,
+                            chi2 = g.chi2,
+                            dof = g.dof,
+                            covmat = param_covariance,
+                            mean_residuals = mean(g.residuals_norm),
+                            median_residuals = median(g.residuals_norm),
+                            std_residuals = std(g.residuals_norm),
                             converged = converged)
                         )
                     )
@@ -235,17 +199,12 @@ function fit_single_peak_th228(h::Histogram, ps::NamedTuple{(:peak_pos, :peak_fw
             h = h,
             f_fit = x -> Base.Fix2(fit_function, result)(x),
             f_components = peakshape_components(fit_func, v_ml; background_center = background_center),
-            gof = merge(result.gof, (residuals = residuals, residuals_norm = residuals_norm,))
+            gof = merge(result.gof, (residuals = g.residuals, residuals_norm = g.residuals_norm,))
         )
     else
         # get fwhm of peak
         fwhm, fwhm_err = get_peak_fwhm_th228(v_ml, v_ml, false)
-
-        @debug "Best Fit values"
-        @debug "μ: $(v_ml.μ)"
-        @debug "σ: $(v_ml.σ)"
-        @debug "n: $(v_ml.n)"
-        @debug "FWHM: $(fwhm)"
+        @debug "Best Fit values" v_ml fwhm
 
         result = merge(NamedTuple{keys(v_ml)}([measurement(v_ml[k], NaN) for k in keys(v_ml)]...),
             (fwhm = measurement(fwhm, NaN), fit_func = fit_func, ), (gof = (converged = converged,),))
@@ -392,76 +351,33 @@ function fit_subpeaks_th228(
     # get fit function with background center
     fit_function = get_th228_fit_functions(; background_center = background_center)[fit_func]
 
-    # transform back to frequency space
-    f_trafo = BAT.DistributionTransform(Normal, pseudo_prior)
-
-    # start values for MLE
-    v_init = Vector(mean(f_trafo.target_dist))
-
     # create loglikehood function: f_loglike(v) that can be evaluated for any set of v (fit parameter)
-    f_loglike = let f_fit=fit_function, h_cut=h_cut, h_survived=h_survived, get_v_ml=Base.Fix2(get_subpeaks_v_ml, fit_func)
+    f_loglike = let f_fit=fit_function, h_cut=h_cut, h_survived=h_survived, get_v_ml=Base.Fix2(get_subpeaks_v_ml, Val(gamma_model_pars_of(fit_func)))
         v -> begin
             v_survived, v_cut = get_v_ml(v)
             hist_loglike(Base.Fix2(f_fit, v_survived), h_survived) + hist_loglike(Base.Fix2(f_fit, v_cut), h_cut)
         end
     end
 
-    # MLE
-    optf = OptimizationFunction((u, p) -> ((-) ∘ f_loglike ∘ inverse(f_trafo))(u), AutoForwardDiff())
-    optpro = OptimizationProblem(optf, v_init, ())
-    res = solve(optpro, LBFGSB(), maxiters = 3000) #, maxtime=optim_time_limit)
+    mle = fit_mle(f_loglike, pseudo_prior; uncertainty)
+    v_ml, converged = mle.v_ml, mle.converged
 
-    converged = (res.retcode == ReturnCode.Success)
-    if !converged @warn "Fit did not converge" end
-
-    # best fit results
-    v_ml = inverse(f_trafo)(res.u)
-    
-    v_ml_survived, v_ml_cut = get_subpeaks_v_ml(v_ml, fit_func)
+    v_ml_survived, v_ml_cut = get_subpeaks_v_ml(v_ml, Val(gamma_model_pars_of(fit_func)))
 
     gof_survived = NamedTuple()
     gof_cut = NamedTuple()
 
-    if uncertainty && converged
+    if !isnothing(mle.covmat)
+        param_covariance, v_ml_err = mle.covmat, mle.v_ml_err
 
-        f_loglike_array = let v_keys = keys(pseudo_prior)
-            v ->  -f_loglike(NamedTuple{v_keys}(v))
-        end
-
-        # Calculate the Hessian matrix using ForwardDiff
-        H = ForwardDiff.hessian(f_loglike_array, tuple_to_array(v_ml))
-
-        # Calculate the parameter covariance matrix
-        param_covariance_raw = inv(H)
-        param_covariance = nearestSPD(param_covariance_raw)
-
-        # Extract the parameter uncertainties
-        v_ml_err = array_to_tuple(sqrt.(abs.(diag(param_covariance))), v_ml)
-            
-        # calculate all of this for each histogram individually
+        # goodness of fit of each histogram
         gofs = [
             begin
-                
-            h_part = Dict("survived" => h_survived, "cut" => h_cut)[part]
-            v_ml_part = Dict("survived" => v_ml_survived, "cut" => v_ml_cut)[part]
-            
-            # calculate p-value
-            pval, chi2, dof = p_value_poissonll(fit_function, h_part, v_ml_part)
-        
-            # calculate normalized residuals
-            residuals, residuals_norm, _, bin_centers = get_residuals(fit_function, h_part, v_ml_part)
-                
-            gof = (
-                pvalue = pval, chi2 = chi2, dof = dof,
-                covmat = param_covariance,
-                residuals = residuals, residuals_norm = residuals_norm,
-                bin_centers = bin_centers,
-                converged = converged
-            )
-                    
-            end for part in ("survived", "cut")
+                g = binned_gof(fit_function, h_part, v_ml_part)
+                (pvalue = g.pvalue, chi2 = g.chi2, dof = g.dof, covmat = param_covariance,
+                 residuals = g.residuals, residuals_norm = g.residuals_norm, bin_centers = g.bin_centers, converged = converged)
+            end for (h_part, v_ml_part) in ((h_survived, v_ml_survived), (h_cut, v_ml_cut))
         ]
-        # get gofs
         gof_survived, gof_cut = gofs
 
         # get fwhm of peak
@@ -471,12 +387,7 @@ function fit_subpeaks_th228(
                 get_peak_fwhm_th228(v_ml, v_ml_err)
             end
 
-        @debug "Best Fit values"
-        @debug "SF: $(v_ml.sf) ± $(v_ml_err.sf)"
-        @debug "BSF: $(v_ml.bsf) ± $(v_ml_err.bsf)"
-        @debug "μ: $(v_ml.μ) ± $(v_ml_err.μ)"
-        @debug "σ survived: $(v_ml.σ_survived) ± $(v_ml_err.σ_survived)"
-        @debug "σ cut     : $(v_ml.σ_cut) ± $(v_ml_err.σ_cut)"
+        @debug "Best Fit values" v_ml v_ml_err
 
         result = merge(NamedTuple{keys(v_ml)}([measurement(v_ml[k], v_ml_err[k]) for k in keys(v_ml)]...),
                 (fwhm = measurement(fwhm, fwhm_err), fit_func = fit_func, ), #NamedTuple{(:gof_survived, :gof_cut)}(gofs))
@@ -488,12 +399,7 @@ function fit_subpeaks_th228(
         # get fwhm of peak
         fwhm, fwhm_err = get_peak_fwhm_th228(v_ml, v_ml, false)
 
-        @debug "Best Fit values"
-        @debug "SF: $(v_ml.sf)"
-        @debug "BSF: $(v_ml.bsf)"
-        @debug "μ: $(v_ml.μ)"
-        @debug "σ survived: $(v_ml.σ_survived)"
-        @debug "σ cut     : $(v_ml.σ_cut)"
+        @debug "Best Fit values" v_ml
 
         result = merge(NamedTuple{keys(v_ml)}([measurement(v_ml[k], NaN) for k in keys(v_ml)]...),
         (fwhm = measurement(fwhm, NaN), fit_func = fit_func, gof = (converged = converged, survived = NamedTuple(), cut = NamedTuple())))
